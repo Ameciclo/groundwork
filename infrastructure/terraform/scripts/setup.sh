@@ -1,14 +1,12 @@
 #!/bin/bash
 
 # Ameciclo Infrastructure Setup Script
-# Sets up a local environment to run Pulumi against the self-managed
+# Sets up a local environment to run Terraform against the self-managed
 # Azure Blob state backend. See README.md's "Initial setup" and "Access"
 # sections for the full picture.
 
 set -e
 
-STORAGE_ACCOUNT="ameciclostorprod"
-BACKEND_URL="azblob://pulumi-state?storage_account=${STORAGE_ACCOUNT}"
 REQUIRED_GROUP="TI Ameciclo"
 EXPECTED_TENANT_DOMAIN="ameciclo.onmicrosoft.com"
 
@@ -17,15 +15,9 @@ echo "================================"
 
 # --- Prerequisites ----------------------------------------------------------
 
-if ! command -v pulumi &> /dev/null; then
-    echo "❌ Pulumi CLI not found. Install it first:"
-    echo "   https://www.pulumi.com/docs/get-started/install/"
-    exit 1
-fi
-
-if ! command -v node &> /dev/null; then
-    echo "❌ Node.js not found. Install Node.js 18+ first:"
-    echo "   https://nodejs.org/"
+if ! command -v terraform &> /dev/null; then
+    echo "❌ Terraform not found. Run 'mise install' at the repo root, or install it:"
+    echo "   https://developer.hashicorp.com/terraform/install"
     exit 1
 fi
 
@@ -35,8 +27,8 @@ if ! command -v az &> /dev/null; then
     exit 1
 fi
 
-if [ ! -f "package.json" ]; then
-    echo "❌ Run this script from infrastructure/pulumi/"
+if [ ! -f "versions.tf" ]; then
+    echo "❌ Run this script from infrastructure/terraform/"
     exit 1
 fi
 
@@ -60,8 +52,8 @@ if [ "$TENANT_DOMAIN" != "$EXPECTED_TENANT_DOMAIN" ]; then
 fi
 echo "✅ Azure CLI logged in as $(az account show --query user.name -o tsv)"
 
-# Best-effort check for TI Ameciclo membership. Not required for `pulumi up`
-# itself (that only needs Contributor + Storage Blob Data Contributor), but
+# Best-effort check for TI Ameciclo membership. Not required for Azure-only
+# changes (those need Contributor + Storage Blob Data Contributor), but
 # is required for `az ssh vm` / AAD Postgres login — see README.md#access.
 MY_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv 2>/dev/null || true)
 if [ -n "$MY_OBJECT_ID" ]; then
@@ -75,44 +67,22 @@ if [ -n "$MY_OBJECT_ID" ]; then
     fi
 fi
 
-# --- Pulumi state backend -------------------------------------------------
+# --- Terraform ----------------------------------------------------------------
 
 echo ""
-echo "☁️  Pulumi state backend"
-echo "========================"
-
-if ! pulumi whoami -v 2>/dev/null | grep -q "$STORAGE_ACCOUNT"; then
-    echo "Logging in to the self-managed state backend..."
-    pulumi login "$BACKEND_URL"
-else
-    echo "✅ Already logged in to the state backend"
-fi
-
-# Secrets use an empty passphrase: access to the state is controlled by Entra ID
-# (the blob container), not by a shared secret. The variable must be set, even if empty.
-export PULUMI_CONFIG_PASSPHRASE=""
-echo "   (PULUMI_CONFIG_PASSPHRASE must be set to empty in every shell, or use mise -- see README)"
-
-# --- Dependencies and stack -------------------------------------------------
+echo "📦 Initializing providers and state backend..."
+terraform init
 
 echo ""
-echo "📦 Installing dependencies..."
-npm install
-
-# The 'prod' stack already exists on the self-managed backend — select it,
-# never `pulumi stack init` a new one.
-pulumi stack select prod
-
-echo ""
-echo "🧪 Verifying access (pulumi preview)..."
-pulumi preview
+echo "🧪 Verifying access (terraform plan)..."
+terraform plan -refresh=false
 
 echo ""
 echo "🎉 Setup complete!"
 echo ""
 echo "Next steps:"
-echo "   pulumi preview --diff   # see what would change, in detail"
-echo "   pulumi up               # deploy"
-echo "   pulumi stack output     # view outputs (IPs, FQDNs, etc.)"
+echo "   terraform plan     # see what would change"
+echo "   terraform apply    # deploy"
+echo "   terraform output   # view outputs (IPs, FQDNs, etc.)"
 echo ""
 echo "For SSH / Postgres access via Azure AD, see README.md's 'Access' section."

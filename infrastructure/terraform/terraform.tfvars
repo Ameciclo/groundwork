@@ -1,0 +1,6 @@
+subscription_id             = "c3f6fc46-db16-431a-9f38-ce66a01eca0b"
+entra_admin_group_object_id = "95b24581-0fc4-4bbf-9774-24e6eb1886f9" # TI Ameciclo
+postgres_allow_cloudflare   = true
+
+# Public half of the shared keypair (not a secret)
+admin_ssh_public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDU4w+ZpwYx8HYGMEg9Pr08fI7S+OSvZtSwpP85xJt2ygS5JpXK1j/GZu3ulhq1HyCGAFRquiWj4Bjtr6uogfF3vGEtevLD17Bx6vHQWqZupFcwlyzdkoQxUwWXuHx66kiaqOstaqV56FwFPLrP/NFQiAGQ1RPCVpcr+LZa6gOY49ADDeXEzK2ayK6wr4m4R+7e2G7E/eWoLxpfFVkU/Z8+PzIMPfmOa9dNM1rZbtYPJ3tZbffMS/fmP2fZqywGe6EZ3eKDVB4kM9eA5fQppRLmPrmM6LM5ncbTH4++enbybFYuks79y6VanPO46wYcMXV9+6a6WpmI5RtDbATCt+BMHRvw4hFShzfxJD0qfurpjUv1W04YV4KyHT2TzneatVqo/REHwo16hRpLi0Nuiq9GwknNgJhHC+GzGQru/JD4gAKKmGSTX8fub1QdcC9fAnwkSDoGlwzTgTpGAopw+QB9OnH+poyaA35vWeqsMCRhBIrVSI9OQzzcHjS5224TXs/Fzea5Z8NvzX5gSiCHecNNXL1ccQNpi3JYa+nn7rH0rMPmZFSfsbWdsQFy2/LtrNg15/lJWWNfHv77E0+m1GOjhqPe46Pe+63u/kuMAWaoem8fy56ngBmM21BaYeSaxCEF8T6ZVYeMYuG0zTNmcA92zFNBbsVhw/64Azrh/E/LZw=="

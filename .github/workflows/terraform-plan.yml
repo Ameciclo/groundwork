@@ -1,0 +1,75 @@
+name: Terraform Plan
+
+# Runs `terraform plan` on PRs touching the infra code and comments the
+# result. Deliberately `pull_request`, not `pull_request_target`: GitHub
+# withholds the OIDC token and repo secrets from fork-originated PRs under
+# this trigger, so a fork PR fails closed instead of getting Azure access.
+on:
+  pull_request:
+    paths:
+      - "infrastructure/terraform/**"
+      - ".github/workflows/terraform-plan.yml"
+
+permissions:
+  id-token: write # required for Azure OIDC federation
+  contents: read
+  pull-requests: write # required for the plan comment
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure/terraform
+        shell: bash # enables pipefail
+    env:
+      # Used by the providers and by the state backend
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - run: terraform fmt -check -recursive
+
+      - run: terraform init -lockfile=readonly
+
+      - run: terraform validate
+
+      # With an empty state a plan would propose creating production again
+      - name: Check that the state was migrated
+        run: |
+          if [ -z "$(terraform state list)" ]; then
+            echo "::error::The Terraform state is empty. Run infrastructure/terraform/migration/migrate-state.sh --push first."
+            exit 1
+          fi
+
+      # -refresh=false: compares the code with the state, not with Azure. CI has
+      # no tunnel to Postgres and only `Reader` on the resource group.
+      - name: terraform plan
+        run: terraform plan -no-color -refresh=false -lock=false | tee "$RUNNER_TEMP/plan.txt"
+
+      - name: Comment the plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Terraform plan"
+            echo '```'
+            tail -c 60000 "$RUNNER_TEMP/plan.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"

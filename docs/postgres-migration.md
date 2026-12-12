@@ -1,6 +1,6 @@
 # Migrating to the public PostgreSQL server
 
-> **Status: done.** The data was copied from the original server to `ameciclo-postgres-pub` (PostgreSQL 18), Strapi was switched over, and the original server (`ameciclo-postgres`) was removed. This page is kept as the record of how it was done and as a template for a future move. Steps 1-3 and 5 are history; step 4 (public access) is still how you open the server to the internet.
+> **Status: done.** The data was copied from the original server to `ameciclo-postgres-pub` (PostgreSQL 18), Strapi was switched over, and the original server (`ameciclo-postgres`) was removed. This page is kept as the record of how it was done and as a template for a future move. Steps 1-3 and 5 are history; step 4 (public access) is still how you open the server to the internet. The `pulumi` commands in steps 1-2 date from before the project moved to Terraform.
 
 The original server (`ameciclo-postgres`) was VNet-integrated: it had no public endpoint and never could (Azure fixes the networking mode at creation). `ameciclo-postgres-pub` has a public endpoint, firewalled, plus a Private Endpoint in the VM subnet, so Coolify apps use a private IP and external clients (Cloudflare Hyperdrive) can use the public one.
 
@@ -43,7 +43,7 @@ Only `strapi` has data worth moving (`ameciclo` is empty; `atlas` is not deploye
    ```bash
    SRC_URL='postgres://strapi_user:<old password>@localhost:15432/strapi?sslmode=require' \
    DST_URL='postgres://strapi_user:<new password>@localhost:15433/strapi?sslmode=require' \
-   infrastructure/pulumi/scripts/migrate-db.sh
+   infrastructure/terraform/scripts/migrate-db.sh
    ```
    It refuses to run if the destination isn't empty, and it compares row counts per table at the end. Only continue if it prints `OK`.
 
@@ -53,29 +53,25 @@ In Coolify, change Strapi's `DATABASE_URL` host to `ameciclo-postgres-pub.postgr
 
 ## 4. Open public access (only if you need it)
 
-Nothing from the internet can connect until you allow it:
+Nothing from the internet can connect until you allow it in `infrastructure/terraform/terraform.tfvars`:
 
-```bash
+```hcl
 # a specific IP (e.g. your office)
-pulumi config set --path 'postgresAllowedIps[0]' 203.0.113.7
+postgres_allowed_ips = ["203.0.113.7"]
 
-# Cloudflare Hyperdrive: Cloudflare's published IPv4 ranges (cloudflare-ips.ts)
-pulumi config set postgresAllowCloudflare true
+# Cloudflare Hyperdrive: Cloudflare's published IPv4 ranges (locals.tf)
+postgres_allow_cloudflare = true
 
 # everything (avoid)
-# pulumi config set postgresAllowAllIps true
-pulumi up
+# postgres_allow_all_ips = true
 ```
 
-Hyperdrive has no smaller egress range than Cloudflare's own (https://www.cloudflare.com/ips/), so `postgresAllowCloudflare` opens those ranges. They are shared by every Cloudflare customer's Workers, so the only barriers are TLS and the role's password. Refresh the list in `cloudflare-ips.ts` if Cloudflare changes it. Create a dedicated read-only role for the Worker rather than reusing `strapi_user`:
+Then run `terraform apply`.
 
-```ts
-export const hyperdriveDbPassword = createDbRole("pub-hyperdrive", "ameciclo", {
-  roleName: "hyperdrive",
-  readOnly: true,
-  provider: postgresPubProvider,
-  dependsOn: pubDatabases,
-});
+Hyperdrive has no smaller egress range than Cloudflare's own (https://www.cloudflare.com/ips/), so `postgres_allow_cloudflare` opens those ranges. They are shared by every Cloudflare customer's Workers, so the only barriers are TLS and the role's password. Refresh the list in `locals.tf` if Cloudflare changes it. Create a dedicated read-only role for the Worker rather than reusing `strapi_user`, by adding an entry to `db_roles` in `postgres-roles.tf`:
+
+```hcl
+hyperdrive = { role = "hyperdrive", database = "ameciclo", read_only = true }
 ```
 
 ## 5. Retire the old server

@@ -1,0 +1,9 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+packages:
+  - curl
+  - ca-certificates
+runcmd:
+  - [ sh, -xc, "curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash" ]
+final_message: "Coolify install complete after $UPTIME seconds"

